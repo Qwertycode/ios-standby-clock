@@ -52,7 +52,7 @@ Load the model with **Manually choose model load parameters** (or edit them unde
 
 | Setting | Value | Why |
 |---|---|---|
-| Context Length | **32768** | The app is about 15 to 20K tokens of output, plus reasoning. If loading fails, try 24576. |
+| Context Length | **65536**, or **49152** if that won't load | The app is about 15 to 20K tokens of output, and the model can think for 15K tokens or more before writing any code. 32768 runs out halfway through the HTML. |
 | GPU Offload | **Max** (all layers) | A partial offload on 16 GB is much slower. |
 | Flash Attention | **On** | Less memory, faster with long contexts. |
 | K / V Cache Quantization | **Q8_0** / **Q8_0** | Halves the KV cache size with very little quality loss. |
@@ -69,11 +69,19 @@ Load the model with **Manually choose model load parameters** (or edit them unde
 | Top K | **0** (off) |
 | Min P | **0.0** |
 | Repeat Penalty | **Off / 1.0**. LM Studio's default of 1.1 damages code, which repeats tokens on purpose. |
-| Limit Response Length | **On, 30000** tokens. This guards against reasoning loops. |
+| Limit Response Length | **Off.** The context length is the cap. |
 
 If the low-bit quant rambles or produces broken code at temperature 1.0, run it once more at **0.6** with Top P **0.95** and compare. Note which temperature you used.
 
-**Reasoning effort:** if LM Studio shows a **Reasoning Effort** control for this model, set it to **Medium**. That's enough planning without burning the context on thinking. If there's no control, leave the default and rely on the response limit above.
+**Reasoning effort: lower it to low.** At the default (high, 0.9) the model can spend most of the context thinking. If LM Studio shows a **Reasoning Effort** control for this model, set it to **Low**. If not, edit the chat template:
+
+1. Open **My Models → Inkling 2 Mini → ⚙︎ → Prompt Template**.
+2. Search for `reasoning_effort`. Find where the template falls back to its default when no value is passed (high / `0.9`).
+3. Change that default to low (`0.2`). Leave the rest of the template as it is.
+
+If the reply still opens with a very long thinking block, the edit didn't take. Paste the template into the Claude chat and I'll give you the exact edit.
+
+**Context Overflow** (in the same settings): **Stop at Limit**. The other policies drop the start of the conversation, which is the spec itself.
 
 **System prompt:** leave it empty. The whole task is in the prompt.
 
