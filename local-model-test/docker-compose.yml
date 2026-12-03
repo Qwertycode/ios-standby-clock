@@ -1,0 +1,11 @@
+# Serves the reference app (the repo's index.html) at http://localhost:8080
+# Run from this folder:  docker compose up
+services:
+  reference:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ../index.html:/usr/share/nginx/html/index.html:ro
+      - ../manifest.webmanifest:/usr/share/nginx/html/manifest.webmanifest:ro
+      - ../icons:/usr/share/nginx/html/icons:ro
