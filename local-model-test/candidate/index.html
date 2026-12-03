@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Nightstand Clock</title>
+    <style>
+        :root {
+            --bg: #000;
+            --text: #f5f5f7;
+            --dim: #8e8e93;
+            --accent: #ff8a3d;
+            --card: #1c1c1e;
+            --tick: #4c4c4e;
+            --card-border: #2a2a2e;
+            --panel: #141416;
+            --input: #1c1c1f;
+            --danger: #ff7a5c;
+        }
+
+        body.night {
+            --text: #ff7a5c;
+            --dim: #a24a3c;
+            --accent: #ff8a5c;
+            --card: #1d0f0d;
+            --tick: #5a2b24;
+            --card-border: #33201c;
+            --panel: #160c0b;
+            --input: #1d1210;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html,
+        body {
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+            overscroll-behavior: none;
+        }
+
+        body {
+            font-family: -apple-system, system-ui, sans-serif;
+            color: var(--text);
+            touch-action: none;
+        }
+
+        #app {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background: var(--bg);
+        }
+
+        #stage-wrap {
+            position: absolute;
+            inset: 0;
+        }
+
+        /* Forced orientation: rotate stage */
+        #stage-wrap.forced-landscape {
+            width: 100dvh;
+            height: 100vw;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%) rotate(90deg);
+        }
+
+        #stage-wrap.forced-portrait {
+            width: 100vw;
+            height: 100dvh;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%) rotate(90deg);
+        }
+
+        #stage-wrap.rot-neg {
+            transform: translate(-50%, -50%) rotate(-90deg);
+        }
+
+        #stage {
+            position: absolute;
+            inset: 0;
+            --shift-x: 0px;
+            --shift-y: 0px;
+            transition: transform 2s ease;
+            transform: translate(var(--shift-x), var(--shift-y));
+        }
+
+        .faces {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            height: 100%;
+            width: 100%;
+            transition: transform .45s cubic-bezier(.32, .72, .35, 1);
+        }
+
+        .face {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px);
+        }
+
+        .dots {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom) + 6px);
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            transition: opacity .6s;
+            z-index: 30;
+            pointer-events: none;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--dim);
+            opacity: .4;
+            transition: all .3s;
+        }
+
+        .dot.on {
+            background: var(--accent);
+            opacity: 1;
+            transform: scale(1.35);
+        }
+
+        .dots.faded {
+            opacity: 0;
+        }
+
+        /* ---------- Face 1 analog ---------- */
+        .analog-wrap {
+            position: relative;
+            aspect-ratio: 1/1;
+            height: min(100%, 100%);
+            max-height: 100%;
+            max-width: 100%;
+            width: auto;
+        }
+
+        .analog-wrap::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+        }
+
+        svg.dial {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .d-date {
+            position: absolute;
+            left: 63%;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: clamp(13px, 3.4vmin, 24px);
+            font-weight: 600;
+            letter-spacing: .12em;
+            color: var(--text);
+            white-space: nowrap;
+            text-align: left;
+        }
+
+        .d-date small {
+            display: block;
+            font-size: .62em;
+            letter-spacing: .18em;
+            color: var(--dim);
+            font-weight: 500;
+            margin-top: 2px;
+        }
+
+        /* ---------- Face 2 split ---------- */
+        .split {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            gap: 12px;
+        }
+
+        .split.row {
+            flex-direction: row;
+        }
+
+        .split.col {
+            flex-direction: column;
+        }
+
+        .half {
+            flex: 1;
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 22px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .half .hint {
+            position: absolute;
+            bottom: 10px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 10px;
+            letter-spacing: .14em;
+            color: var(--dim);
+            opacity: .7;
+            text-transform: uppercase;
+            pointer-events: none;
+        }
+
+        .half.square-dial svg {
+            filter: none;
+        }
+
+        .clock-card-shine {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .06), transparent 55%);
+        }
+
+        /* digital in split */
+        .split-digital {
+            font-weight: 200;
+            letter-spacing: .02em;
+            color: var(--text);
+            text-align: center;
+            line-height: 1;
+        }
+
+        .split-digital .sec {
+            font-size: .42em;
+            font-weight: 300;
+            color: var(--dim);
+            vertical-align: super;
+            letter-spacing: .1em;
+        }
+
+        .calendar-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            width: 100%;
+            padding: 14px 16px 6px;
+            color: var(--text);
+            gap: 10px;
+        }
+
+        .calendar-head .month {
+            font-weight: 600;
+            font-size: clamp(16px, 4vmin, 26px);
+            letter-spacing: .02em;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        .cal-nav {
+            display: flex;
+            gap: 2px;
+        }
+
+        .cal-nav button {
+            background: none;
+            border: none;
+            color: var(--dim);
+            font-size: clamp(20px, 5vmin, 30px);
+            line-height: 1;
+            padding: 6px 10px;
+            cursor: pointer;
+            border-radius: 10px;
+            font-family: inherit;
+        }
+
+        .cal-nav button:active {
+            color: var(--accent);
+            background: rgba(255, 255, 255, .06);
+        }
+
+        .cal-grid {
+            width: 100%;
+            padding: 0 12px 12px;
+            display: grid;
+            grid-template-rows: repeat(7, auto);
+            gap: 2px;
+            flex: 1;
+            align-content: center;
+        }
+
+        .cal-row {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 2px;
+            text-align: center;
+        }
+
+        .cal-row.wk {
+            color: var(--dim);
+            font-size: clamp(9px, 2.2vmin, 12px);
+            font-weight: 600;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            padding: 6px 0 2px;
+        }
+
+        .cal-day {
+            aspect-ratio: 1/1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(11px, 3.1vmin, 19px);
+            font-weight: 500;
+            border-radius: 50%;
+            color: var(--text);
+        }
+
+        .cal-day.dim {
+            color: var(--dim);
+            opacity: .45;
+        }
+
+        .cal-day.today {
+            background: var(--accent);
+            color: #000;
+            font-weight: 700;
+        }
+
+        /* weather */
+        .weather-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            padding: 10px;
+            text-align: center;
+            gap: 2px;
+        }
+
+        .w-city {
+            font-size: clamp(12px, 3vmin, 17px);
+            color: var(--dim);
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .w-temp {
+            font-size: clamp(48px, 14vmin, 110px);
+            font-weight: 200;
+            line-height: 1.05;
+            color: var(--text);
+        }
+
+        .w-sub {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--dim);
+            font-size: clamp(12px, 3vmin, 18px);
+        }
+
+        .w-icon {
+            font-size: clamp(28px, 8vmin, 52px);
+            line-height: 1;
+        }
+
+        .w-cond {
+            color: var(--text);
+            font-weight: 500;
+            font-size: clamp(12px, 3vmin, 17px);
+        }
+
+        .w-meta {
+            display: flex;
+            gap: 14px;
+            margin-top: 6px;
+            color: var(--dim);
+            font-size: clamp(11px, 2.6vmin, 14px);
+            font-weight: 500;
+        }
+
+        .stale-tag {
+            color: var(--accent);
+            font-size: 10px;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            opacity: .9;
+            margin-top: 4px;
+        }
+
+        .w-empty {
+            color: var(--dim);
+            font-size: clamp(13px, 3.4vmin, 18px);
+            text-align: center;
+            line-height: 1.5;
+            padding: 0 20px;
+        }
+
+        .week-strip {
+            display: flex;
+            gap: 6px;
+            width: 100%;
+            justify-content: center;
+            margin-top: 8px;
+            flex-wrap: wrap;
+        }
+
+        .week-day {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: clamp(9px, 2.2vmin, 12px);
+            color: var(--dim);
+        }
+
+        .week-day .hi {
+            color: var(--text);
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .week-day .lo {
+            opacity: .75;
+        }
+
+        /* Face 3 */
+        .digital-wrap {
+            width: 100%;
+            text-align: center;
+        }
+
+        .digital-time {
+            font-weight: 100;
+            letter-spacing: -.02em;
+            line-height: 1;
+            white-space: nowrap;
+            color: var(--text);
+        }
+
+        .digital-date {
+            margin-top: .35em;
+            font-size: clamp(13px, 3.5vmin, 22px);
+            color: var(--dim);
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            font-weight: 500;
+        }
+
+        .digital-date .dow {
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        /* settings */
+        #gear {
+            position: absolute;
+            top: calc(env(safe-area-inset-top) + 12px);
+            right: calc(env(safe-area-inset-right) + 12px);
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 1px solid var(--card-border);
+            background: rgba(20, 20, 24, .85);
+            color: var(--text);
+            font-size: 20px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 60;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: opacity .25s;
+        }
+
+        #gear.show {
+            display: flex;
+        }
+
+        .settings {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(0, 0, 0, .55);
+            backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            justify-content: flex-end;
+        }
+
+        .settings.open {
+            display: flex;
+        }
+
+        .settings-panel {
+            background: var(--panel);
+            border-top-left-radius: 28px;
+            border-top-right-radius: 28px;
+            padding: 14px 18px calc(env(safe-area-inset-bottom) + 18px);
+            max-height: 88dvh;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            border: 1px solid var(--card-border);
+            border-bottom: none;
+            scrollbar-width: thin;
+        }
+
+        .settings-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .settings-title h2 {
+            font-size: 19px;
+            font-weight: 700;
+            letter-spacing: .02em;
+        }
+
+        .settings-title button {
+            background: var(--input);
+            border: none;
+            color: var(--text);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+        }
+
+        .s-sec {
+            padding: 10px 0;
+            border-top: 1px solid var(--card-border);
+        }
+
+        .s-sec:first-of-type {
+            border-top: none;
+        }
+
+        .s-sec h3 {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .16em;
+            color: var(--dim);
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .s-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 7px 0;
+            min-height: 36px;
+        }
+
+        .s-row label {
+            font-size: 15px;
+            font-weight: 500;
+            flex: 1;
+        }
+
+        .s-row input[type=checkbox] {
+            width: 46px;
+            height: 27px;
+            appearance: none;
+            -webkit-appearance: none;
+            background: #2c2c2e;
+            border-radius: 14px;
+            position: relative;
+            cursor: pointer;
+            transition: background .2s;
+            flex-shrink: 0;
+        }
+
+        .s-row input[type=checkbox]:checked {
+            background: var(--accent);
+        }
+
+        .s-row input[type=checkbox]::after {
+            content: "";
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 21px;
+            height: 21px;
+            border-radius: 50%;
+            background: #fff;
+            transition: transform .2s;
+        }
+
+        .s-row input[type=checkbox]:checked::after {
+            transform: translateX(19px);
+        }
+
+        .s-row input[type=range] {
+            flex: 1;
+            max-width: 170px;
+            accent-color: var(--accent);
+        }
+
+        .s-row select,
+        .s-row input[type=time],
+        .s-row input[type=number] {
+            background: var(--input);
+            border: 1px solid var(--card-border);
+            color: var(--text);
+            border-radius: 10px;
+            padding: 7px 10px;
+            font-size: 14px;
+            font-family: inherit;
+            min-width: 96px;
+        }
+
+        .s-row input[type=number] {
+            max-width: 110px;
+        }
+
+        .s-hint {
+            font-size: 12px;
+            color: var(--dim);
+            margin-top: 6px;
+            line-height: 1.45;
+        }
+
+        .w-search-wrap {
+            position: relative;
+        }
+
+        #citySearch {
+            width: 100%;
+            background: var(--input);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            color: var(--text);
+            padding: 11px 12px;
+            font-size: 15px;
+            font-family: inherit;
+            outline: 0;
+        }
+
+        #citySugg {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            background: var(--panel);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            z-index: 5;
+            overflow: hidden;
+            display: none;
+        }
+
+        #citySugg.show {
+            display: block;
+        }
+
+        .sugg-item {
+            padding: 11px 12px;
+            font-size: 14px;
+            border-bottom: 1px solid var(--card-border);
+            cursor: pointer;
+        }
+
+        .sugg-item:last-child {
+            border-bottom: none;
+        }
+
+        .sugg-item:active {
+            background: rgba(255, 255, 255, .07);
+        }
+
+        .btn-loc {
+            width: 100%;
+            margin-top: 8px;
+            background: var(--accent);
+            color: #000;
+            border: none;
+            border-radius: 12px;
+            padding: 13px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .unit-toggle {
+            display: flex;
+            gap: 6px;
+        }
+
+        .unit-toggle button {
+            background: var(--input);
+            border: 1px solid var(--card-border);
+            color: var(--dim);
+            padding: 8px 18px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .unit-toggle button.on {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #000;
+        }
+
+        .status-note {
+            font-size: 12px;
+            color: var(--dim);
+            padding: 8px 10px;
+            border: 1px dashed var(--card-border);
+            border-radius: 12px;
+            margin-top: 10px;
+        }
+
+        #dimOverlay {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            pointer-events: none;
+            z-index: 40;
+            transition: opacity .6s;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: .45;
+            }
+
+            50% {
+                opacity: 1;
+            }
+        }
+
+        .sec-tick {
+            animation: pulse 1s infinite;
+        }
+
+        .no-select {
+            user-select: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div id="stage-wrap">
+            <div id="stage">
+                <div class="faces" id="faces">
+                    <!-- Face 1 -->
+                    <section class="face" id="face1">
+                        <div class="analog-wrap" id="analogWrap">
+                            <svg class="dial" id="dialSvg" viewBox="0 0 100 100" aria-label="Analog clock"></svg>
+                            <div class="d-date" id="dDate"></div>
+                        </div>
+                    </section>
+                    <!-- Face 2 -->
+                    <section class="face" id="face2">
+                        <div class="split row" id="splitWrap">
+                            <div class="half" id="clockHalf">
+                                <div class="clock-card-shine"></div>
+                                <div id="splitClock"
+                                    style="position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:100%;height:100%;">
+                                </div>
+                                <div class="hint">Swipe: view · Tap side label</div>
+                            </div>
+                            <div class="half" id="widgetHalf">
+                                <div class="clock-card-shine"></div>
+                                <div id="splitWidget" style="position:relative;z-index:1;width:100%;height:100%;"></div>
+                                <div class="hint">Swipe: widget · 2× tap: swap</div>
+                            </div>
+                        </div>
+                    </section>
+                    <!-- Face 3 -->
+                    <section class="face" id="face3">
+                        <div class="digital-wrap">
+                            <div class="digital-time" id="digitalTime">00:00</div>
+                            <div class="digital-date" id="digitalDate"></div>
+                        </div>
+                    </section>
+                </div>
+                <div class="dots" id="dots"></div>
+            </div>
+        </div>
+        <div id="dimOverlay"></div>
+        <button id="gear" aria-label="Settings">⚙︎</button>
+        <div class="settings" id="settings">
+            <div class="settings-panel" id="settingsPanel">
+                <div class="settings-title">
+                    <h2>Settings</h2><button id="settingsClose" aria-label="Close">✕</button>
+                </div>
+                <div class="s-sec">
+                    <h3>Orientation</h3>
+                    <div class="s-row"><label>Orientation</label>
+                        <select id="sOrient">
+                            <option value="follow">Follow phone</option>
+                            <option value="landscape">Always landscape</option>
+                            <option value="portrait">Always portrait</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="s-sec">
+                    <h3>Clock</h3>
+                    <div class="s-row"><label>24-hour time</label><input type="checkbox" id="s24"></div>
+                    <div class="s-row"><label>Show second hand</label><input type="checkbox" id="sSec"></div>
+                    <div class="s-row"><label>Smooth sweep</label><input type="checkbox" id="sSmooth"></div>
+                </div>
+                <div class="s-sec">
+                    <h3>Appearance</h3>
+                    <div class="s-row"><label>Day brightness</label><input type="range" id="sBrightDay" min="40"
+                            max="100"></div>
+                    <div class="s-row"><label>Night brightness</label><input type="range" id="sBrightNight" min="30"
+                            max="100"></div>
+                    <div class="s-row"><label>Night mode</label>
+                        <select id="sNight">
+                            <option value="auto">Auto</option>
+                            <option value="on">Always on</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+                    <div class="s-row"><label>Night start</label><input type="time" id="sNightStart"></div>
+                    <div class="s-row"><label>Night end</label><input type="time" id="sNightEnd"></div>
+                </div>
+                <div class="s-sec">
+                    <h3>Weather</h3>
+                    <div class="w-search-wrap">
+                        <input type="text" id="citySearch" placeholder="Search city…" autocomplete="off">
+                        <div id="citySugg"></div>
+                    </div>
+                    <button class="btn-loc" id="myLocation">📍 My location</button>
+                    <div class="s-row" style="margin-top:10px;"><label>Units</label>
+                        <div class="unit-toggle"><button id="unitC">°C</button><button id="unitF">°F</button></div>
+                    </div>
+                </div>
+                <div class="s-sec">
+                    <h3>Calendar</h3>
+                    <div class="s-row"><label>Week starts</label>
+                        <select id="sWeek">
+                            <option value="auto">Auto</option>
+                            <option value="sun">Sunday</option>
+                            <option value="mon">Monday</option>
+                            <option value="sat">Saturday</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="s-sec">
+                    <h3>Rotations &amp; shift</h3>
+                    <div class="s-row"><label>Rotate widget every N min</label><input type="number" id="sRotWidget"
+                            min="0" max="120"></div>
+                    <div class="s-row"><label>Rotate faces every N min</label><input type="number" id="sRotFace" min="0"
+                            max="120"></div>
+                    <div class="s-row"><label>Pixel shift every N s</label><input type="number" id="sShiftEvery"
+                            min="10" max="600"></div>
+                    <div class="s-row"><label>Pixel shift range (px)</label><input type="number" id="sShiftRange"
+                            min="1" max="30"></div>
+                </div>
+                <div class="status-note" id="wakeStatus">Screen stay-awake: checking…</div>
+            </div>
+        </div>
+    </div>
+    <script>
+        "use strict";
+        /* ================= Settings ================= */
+        const LS_KEY = "nightstandClock";
+        const DEFAULTS = {
+            face: 0, clockView: "round", clockSide: "left", widget: "weather",
+            orient: "follow", h24: false, showSecond: true, smooth: true,
+            brightDay: 100, brightNight: 78,
+            nightMode: "auto", nightStart: "22:30", nightEnd: "07:00",
+            city: "", lat: null, lon: null, units: "C",
+            weekStart: "auto",
+            rotateWidgetsMin: 10, rotateFacesMin: 0,
+            shiftEverySec: 60, shiftRangePx: 8,
+            calib: 0
+        };
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(LS_KEY);
+                if (!raw) return Object.assign({}, DEFAULTS);
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return Object.assign({}, DEFAULTS);
+                const out = Object.assign({}, DEFAULTS, parsed);
+                if (typeof out.face !== "number" || out.face < 0 || out.face > 2) out.face = 0;
+                if (!["round", "square", "digital"].includes(out.clockView)) out.clockView = "round";
+                if (!["weather", "calendar"].includes(out.widget)) out.widget = "weather";
+                if (!["left", "right"].includes(out.clockSide)) out.clockSide = "left";
+                if (!["follow", "landscape", "portrait"].includes(out.orient)) out.orient = "follow";
+                if (!["auto", "on", "off"].includes(out.nightMode)) out.nightMode = "auto";
+                if (!["auto", "sun", "mon", "sat"].includes(out.weekStart)) out.weekStart = "auto";
+                if (!["C", "F"].includes(out.units)) out.units = "C";
+                return out;
+            } catch (e) { return Object.assign({}, DEFAULTS); }
+        }
+        let S = loadState();
+        function save() {
+            try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { }
+        }
+        function localeStr(opts) { try { return new Intl.DateTimeFormat(navigator.language, opts).format(new Date()); } catch (e) { return ""; } }
+
+        /* ================= DOM ================= */
+        const $ = id => document.getElementById(id);
+        const stageWrap = $("stage-wrap"), stage = $("stage"), facesEl = $("faces"), dotsEl = $("dots"),
+            analogWrap = $("analogWrap"), dialSvg = $("dialSvg"), dDate = $("dDate"),
+            splitWrap = $("splitWrap"), clockHalf = $("clockHalf"), widgetHalf = $("widgetHalf"),
+            splitClock = $("splitClock"), splitWidget = $("splitWidget"),
+            digitalTime = $("digitalTime"), digitalDate = $("digitalDate"),
+            gear = $("gear"), settings = $("settings"), dimOverlay = $("dimOverlay");
+
+        /* ================= Analog dial build ================= */
+        const NS = "http://www.w3.org/2000/svg";
+        let tickEls = [], hourHand, minHand, secHand, secTail;
+        function buildDial() {
+            while (dialSvg.firstChild) dialSvg.removeChild(dialSvg.firstChild);
+            tickEls = [];
+            const cx = 50, cy = 50;
+            for (let i = 0; i < 60; i++) {
+                const a = i * 6 * Math.PI / 180;
+                const big = i % 5 === 0;
+                const r1 = big ? 38.5 : 43, r2 = 45.5;
+                const l = document.createElementNS(NS, "line");
+                l.setAttribute("x1", cx + r1 * Math.sin(a)); l.setAttribute("y1", cy - r1 * Math.cos(a));
+                l.setAttribute("x2", cx + r2 * Math.sin(a)); l.setAttribute("y2", cy - r2 * Math.cos(a));
+                l.setAttribute("stroke", "var(--tick)");
+                l.setAttribute("stroke-width", big ? 1.6 : 0.7);
+                l.setAttribute("stroke-linecap", "round");
+                if (big) l.setAttribute("stroke", "var(--text)");
+                dialSvg.appendChild(l);
+                tickEls.push(l);
+            }
+            // numerals 12 3 6 9
+            const numerals = [["12", 0], ["3", 90], ["6", 180], ["9", 270]];
+            for (const [txt, deg] of numerals) {
+                t = null;
+            }
+            const angles = { 12: 0, 3: 90, 6: 180, 9: 270 };
+            for (const n of ["12", "3", "6", "9"]) {
+                const a = angles[n] * Math.PI / 180;
+                const r = 32;
+                const txt = document.createElementNS(NS, "text");
+                txt.setAttribute("x", cx + r * Math.sin(a)); txt.setAttribute("y", cy - r * Math.cos(a));
+                txt.setAttribute("text-anchor", "middle"); txt.setAttribute("dominant-baseline", "central");
+                txt.setAttribute("fill", "var(--text)");
+                txt.setAttribute("font-size", "11"); txt.setAttribute("font-weight", "600");
+                txt.setAttribute("font-family", "-apple-system,system-ui,sans-serif");
+                txt.textContent = n;
+                dialSvg.appendChild(txt);
+            }
+            // hands
+            hourHand = document.createElementNS(NS, "line");
+            hourHand.setAttribute("x1", "50"); hourHand.setAttribute("y1", "50");
+            hourHand.setAttribute("x2", "50"); hourHand.setAttribute("y2", "24");
+            hourHand.setAttribute("stroke", "var(--text)"); hourHand.setAttribute("stroke-width", "3.4");
+            hourHand.setAttribute("stroke-linecap", "round");
+            dialSvg.appendChild(hourHand);
+            minHand = document.createElementNS(NS, "line");
+            minHand.setAttribute("x1", "50"); minHand.setAttribute("y1", "50");
+            minHand.setAttribute("x2", "50"); minHand.setAttribute("y2", "13");
+            minHand.setAttribute("stroke", "var(--text)"); minHand.setAttribute("stroke-width", "2.2");
+            minHand.setAttribute("stroke-linecap", "round");
+            dialSvg.appendChild(minHand);
+            secHand = document.createElementNS(NS, "line");
+            secHand.setAttribute("x1", "50"); secHand.setAttribute("y1", "56");
+            secHand.setAttribute("x2", "50"); secHand.setAttribute("y2", "11");
+            secHand.setAttribute("stroke", "var(--accent)"); secHand.setAttribute("stroke-width", "1.1");
+            secHand.setAttribute("stroke-linecap", "round");
+            dialSvg.appendChild(secHand);
+            const dot = document.createElementNS(NS, "circle");
+            dot.setAttribute("cx", "50"); dot.setAttribute("cy", "50"); dot.setAttribute("r", "2.6");
+            dot.setAttribute("fill", "var(--accent)");
+            dot.setAttribute("data-role", "centerDot");
+            dialSvg.appendChild(dot);
+        }
+        function rotationFace2() {
+            // square sp svg built separately in renderSplitClock
+        }
+        buildDial();
+
+        /* square variant (inner dial) */
+        function buildSquareDial(parent) {
+            parent.innerHTML = "";
+            const svg = document.createElementNS(NS, "svg");
+            svg.setAttribute("viewBox", "0 0 100 100");
+            svg.setAttribute("class", "dial square-dial");
+            svg.style.width = "min(88%, 100%)";
+            svg.style.height = "min(88%, 100%)";
+            svg.style.touchAction = "none";
+            parent.appendChild(svg);
+            const cx = 50, cy = 50;
+            for (let i = 0; i < 60; i++) {
+                const a = i * 6 * Math.PI / 180, big = i % 5 === 0;
+                const r1 = big ? 36.5 : 41, r2 = 44;
+                const l = document.createElementNS(NS, "line");
+                l.setAttribute("x1", cx + r1 * Math.sin(a)); l.setAttribute("y1", cy - r1 * Math.cos(a));
+                l.setAttribute("x2", cx + r2 * Math.sin(a)); l.setAttribute("y2", cy - r2 * Math.cos(a));
+                l.setAttribute("stroke", big ? "var(--text)" : "var(--tick)");
+                l.setAttribute("stroke-width", big ? 1.5 : 0.7); l.setAttribute("stroke-linecap", "round");
+                svg.appendChild(l);
+            }
+            // rounded square inset
+            const rs = document.createElementNS(NS, "rect");
+            rs.setAttribute("x", "16"); rs.setAttribute("y", "16"); rs.setAttribute("width", "68"); rs.setAttribute("height", "68");
+            rs.setAttribute("rx", "10"); rs.setAttribute("fill", "none"); rs.setAttribute("stroke", "var(--tick)"); rs.setAttribute("stroke-width", "1");
+            svg.appendChild(rs);
+            const hh = document.createElementNS(NS, "line");
+            hh.setAttribute("x1", "50"); hh.setAttribute("y1", "50"); hh.setAttribute("x2", "50"); hh.setAttribute("y2", "28");
+            hh.setAttribute("stroke", "var(--text)"); hh.setAttribute("stroke-width", "3"); hh.setAttribute("stroke-linecap", "round");
+            hh.setAttribute("id", "sqHour"); svg.appendChild(hh);
+            const mm = document.createElementNS(NS, "line");
+            mm.setAttribute("x1", "50"); mm.setAttribute("y1", "50"); mm.setAttribute("x2", "50"); mm.setAttribute("y2", "20");
+            mm.setAttribute("stroke", "var(--text)"); mm.setAttribute("stroke-width", "2"); mm.setAttribute("stroke-linecap", "round");
+            mm.setAttribute("id", "sqMinute"); svg.appendChild(mm);
+            const ss = document.createElementNS(NS, "line");
+            ss.setAttribute("x1", "50"); ss.setAttribute("y1", "55"); ss.setAttribute("x2", "50"); ss.setAttribute("y2", "19");
+            ss.setAttribute("stroke", "var(--accent)"); ss.setAttribute("stroke-width", "1"); ss.setAttribute("stroke-linecap", "round");
+            ss.setAttribute("id", "sqSecond"); svg.appendChild(ss);
+            const d = document.createElementNS(NS, "circle");
+            d.setAttribute("cx", "50"); d.setAttribute("cy", "50"); d.setAttribute("r", "2.2"); d.setAttribute("fill", "var(--accent)");
+            svg.appendChild(d);
+        }
+
+        /* ================= Clock engine ================= */
+        function fmtTime() {
+            const d = new Date();
+            const h24 = S.h24;
+            const h = d.getHours();
+            if (h24) {
+                return { hh: String(h).padStart(2, "0"), mm: String(d.getMinutes()).padStart(2, "0"), ampm: "" };
+            }
+            const hr = ((h + 11) % 12) + 1;
+            return { hh: String(hr).padStart(2, "0"), mm: String(d.getMinutes()).padStart(2, "0"), ampm: h < 12 ? "AM" : "PM" };
+        }
+        function fmtDigital() {
+            const t = fmtTime();
+            return h24Str(t);
+        }
+        function h24Str(t) {
+            return { text: `${t.hh}:${t.mm}`, ampm: t.ampm };
+        }
+        function digitalText() {
+            const t = fmtTime();
+            return S.h24 ? `${t.hh}:${t.mm}` : `${t.hh}:${t.mm}`;
+        }
+        function setAnalogAngles() {
+            const d = new Date();
+            const ms = d.getMilliseconds();
+            const s = d.getSeconds() + (S.smooth ? ms / 1000 : 0);
+            const m = d.getMinutes() + s / 60;
+            const h = (d.getHours() % 12) + m / 60;
+            const secAng = s * 6;
+            const minAng = m * 6;
+            const hrAng = h * 30;
+            if (hourHand) hourHand.setAttribute("transform", `rotate(${hrAng} 50 50)`);
+            if (minHand) minHand.setAttribute("transform", `rotate(${minAng} 50 50)`);
+            if (secHand) {
+                secHand.setAttribute("transform", `rotate(${secAng} 50 50)`);
+                secHand.style.display = S.showSecond ? "" : "none";
+            }
+            const sqH = document.getElementById("sqHour"), sqM = document.getElementById("sqMinute"), sqS = document.getElementById("sqSecond");
+            if (sqH) sqH.setAttribute("transform", `rotate(${hrAng} 50 50)`);
+            if (sqM) sqM.setAttribute("transform", `rotate(${minAng} 50 50)`);
+            if (sqS) { sqS.setAttribute("transform", `rotate(${secAng} 50 50)`); sqS.style.display = S.showSecond ? "" : "none"; }
+        }
+        const dateFmtDay = () => new Intl.DateTimeFormat(navigator.language, { weekday: "short" });
+        const dateFmtFull = () => new Intl.DateTimeFormat(navigator.language, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+        const monthFmt = () => new Intl.DateTimeFormat(navigator.language, { month: "long", year: "numeric" });
+        function updateDates() {
+            const now = new Date();
+            const dow = new Intl.DateTimeFormat(navigator.language, { weekday: "short" }).format(now).toUpperCase();
+            const day = now.getDate();
+            dDate.innerHTML = `${dow} ${day}<small>${monthFmt().format(now)}</small>`;
+            digitalDate.innerHTML = (() => {
+                const s = dateFmtFull().format(now);
+                const parts = s.split(",");
+                if (parts.length > 1) return `<span class="dow">${parts[0]}</span>, ${parts.slice(1).join(",")}`;
+                return s;
+            })();
+        }
+        function updateDigital() {
+            const t = fmtTime();
+            digitalTime.textContent = `${t.hh}:${t.mm}`;
+        }
+        let lastTickSecond = -1;
+        function tick() {
+            updateDates();
+            updateDigital();
+            renderSplitClock();
+            setAnalogAngles();
+            fitDigital();
+            requestAnimationFrame(frame);
+        }
+        function frame() {
+            setAnalogAngles();
+            updateSplitDigital();
+            requestAnimationFrame(frame);
+        }
+        function frameTickOnly() {
+            setAnalogAngles();
+        }
+        /* rAF loop for second hand smoothness */
+        let rafId = null;
+        function startClock() {
+            if (rafId) cancelAnimationFrame(rafId);
+            const loop = () => {
+                const d = new Date();
+                if (S.smooth || true) {
+                    setAnalogAngles();
+                    // digital seconds refresh each second
+                    const s = d.getSeconds();
+                    if (s !== lastTickSecond) { lastTickSecond = s; updateDigital(); updateDates(); renderSplitClock(); fitDigital(); }
+                }
+                rafId = requestAnimationFrame(loop);
+            };
+            rafId = requestAnimationFrame(loop);
+            updateDates(); updateDigital(); renderSplitClock(); fitDigital(); setAnalogAngles();
+        }
+
+        /* ================= Face management ================= */
+        const N = 3;
+        const faces = [$("face1"), $("face2"), $("face3")];
+        const dots = [];
+        for (let i = 0; i < N; i++) { const d = document.createElement("div"); d.className = "dot"; dotsEl.appendChild(d); dots.push(d); }
+        function goFace(i) {
+            i = Math.max(0, Math.min(N - 1, i));
+            S.face = i; save();
+            facesEl.style.transform = `translateX(-${i * 100}%)`;
+            dots.forEach((d, k) => d.classList.toggle("on", k === i));
+            stage.style.setProperty("--shift-x", "0px"); // keep shift; no reset
+            flashDots();
+        }
+        let dotsTimer = null;
+        function flashDots() {
+            dotsEl.classList.remove("faded");
+            clearTimeout(dotsTimer);
+            dotsTimer = setTimeout(() => dotsEl.classList.add("faded"), 2000);
+        }
+        function nextFace() { goFace((S.face + 1) % N); }
+        function prevFace() { goFace((S.face + N - 1) % N); }
+
+        /* ================= Split face ================= */
+        const CLOCK_VIEWS = ["round", "square", "digital"];
+        const WIDGETS = ["weather", "calendar"];
+        function nextClockView() { const i = CLOCK_VIEWS.indexOf(S.clockView); S.clockView = CLOCK_VIEWS[(i + 1) % CLOCK_VIEWS.length]; save(); renderSplitClock(); }
+        function prevClockView() { const i = CLOCK_VIEWS.indexOf(S.clockView); S.clockView = CLOCK_VIEWS[(i + CLOCK_VIEWS.length - 1) % CLOCK_VIEWS.length]; save(); renderSplitClock(); }
+        function nextWidget() { const i = WIDGETS.indexOf(S.widget); S.widget = WIDGETS[(i + 1) % WIDGETS.length]; save(); renderSplitWidget(); }
+        function prevWidget() { const i = WIDGETS.indexOf(S.widget); S.widget = WIDGETS[(i + WIDGETS.length - 1) % WIDGETS.length]; save(); renderSplitWidget(); }
+        function cycleSide() { S.clockSide = S.clockSide === "left" ? "right" : "left"; save(); renderSplitLayout(); }
+        function renderSplitLayout() {
+            const stageLandscape = getEffectiveOrientation() === "landscape";
+            splitWrap.className = "split " + (stageLandscape ? "row" : "col");
+            // order in DOM: clockHalf, widgetHalf; mirror via order
+            clockHalf.style.order = (stageLandscape ? (S.clockSide === "left" ? 1 : 2) : 1);
+            widgetHalf.style.order = (stageLandscape ? (S.clockSide === "left" ? 2 : 1) : 2);
+            renderSplitClock(); renderSplitWidget();
+        }
+        function updateSplitDigital() {
+            // also updates digital-in-split if present
+            if (S.clockView === "digital") renderSplitClock();
+        }
+        function renderSplitClock() {
+            if (S.clockView === "round") {
+                // reuse the analog dial approach: clone mini dial
+                splitClock.innerHTML = "";
+                const wrap = document.createElement("div");
+                wrap.style.cssText = "position:relative;width:min(86%,100%);height:min(86%,100%);max-width:100%;max-height:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;";
+                // clone dial svg
+                const clone = dialSvg.cloneNode(true);
+                clone.removeAttribute("id");
+                // remove id-based hand refs; keep ids for rotations? we'll rotate by current temps
+                clone.style.width = "100%"; clone.style.height = "100%";
+                wrap.appendChild(clone);
+                const date = document.createElement("div");
+                date.style.cssText = "position:absolute;left:64%;top:50%;transform:translateY(-50%);font-size:clamp(9px,2.4vmin,14px);font-weight:600;letter-spacing:.12em;color:var(--text);white-space:nowrap;text-align:left;";
+                const now = new Date();
+                date.innerHTML = `${new Intl.DateTimeFormat(navigator.language, { weekday: "short" }).format(now).toUpperCase()} ${now.getDate()}`;
+                wrap.appendChild(date);
+                splitClock.appendChild(wrap);
+                // set clone hand rotations
+                const d = new Date();
+                const s = d.getSeconds() + (S.smooth ? d.getMilliseconds() / 1000 : 0);
+                const m = d.getMinutes() + s / 60;
+                const h = (d.getHours() % 12) + m / 60;
+                const hr = clone.querySelectorAll("line")[/* find hands by order */];
+                // rotate by index: ticks are first 60 lines; numerals are texts (not lines); hands are lines after
+                const hands = [...clone.querySelectorAll("line")].slice(-3);
+                if (hands[0]) hands[0].setAttribute("transform", `rotate(${h * 30} 50 50)`);
+                if (hands[1]) hands[1].setAttribute("transform", `rotate(${m * 6} 50 50)`);
+                if (hands[2]) { hands[2].setAttribute("transform", `rotate(${s * 6} 50 50)`); hands[2].style.display = S.showSecond ? "" : "none"; }
+            } else if (S.clockView === "square") {
+                buildSquareDial(splitClock);
+                setSquareAngles();
+            } else {
+                const t = fmtTime();
+                splitClock.innerHTML = `<div class="split-digital" style="font-size:clamp(30px,min(11vmin,9vw),110px)">${t.hh}:${t.mm}${t.ampm ? `<span class="sec"> ${t.ampm}</span>` : ""}</div>`;
+            }
+        }
+        function setSquareAngles() {
+            const d = new Date();
+            const s = d.getSeconds() + (S.smooth ? d.getMilliseconds() / 1000 : 0);
+            const m = d.getMinutes() + s / 60;
+            const h = (d.getHours() % 12) + m / 60;
+            const sqH = document.getElementById("sqHour"), sqM = document.getElementById("sqMinute"), sqS = document.getElementById("sqSecond");
+            if (sqH) sqH.setAttribute("transform", `rotate(${h * 30} 50 50)`);
+            if (sqM) sqM.setAttribute("transform", `rotate(${m * 6} 50 50)`);
+            if (sqS) { sqS.setAttribute("transform", `rotate(${s * 6} 50 50)`); sqS.style.display = S.showSecond ? "" : "none"; }
+        }
+        /* ================= Calendar ================= */
+        let calOffset = 0, calTimeout = null;
+        function weekStartDay() {
+            if (S.weekStart !== "auto") {
+                if (S.weekStart === "sun") return 0;
+                if (S.weekStart === "mon") return 1;
+                if (S.weekStart === "sat") return 6;
+            }
+            try {
+                const li = new Intl.Locale(navigator.language);
+                const info = li.weekInfo || (typeof li.getWeekInfo === "function" ? li.getWeekInfo() : null);
+                if (info) { const f = info.firstDay; return typeof f === "number" ? f : (f === "sun" || f === "Sunday" ? 0 : f === "mon" || f === "Monday" ? 1 : f === "sat" || f === "Saturday" ? 6 : 1); }
+            } catch (e) { }
+            return 1;
+        }
+        function shiftCalendarMonth(dir) {
+            calOffset += dir;
+            renderCalendar();
+            resetCalTimeout();
+        }
+        function resetCalTimeout() {
+            clearTimeout(calTimeout);
+            calTimeout = setTimeout(() => { calOffset = 0; renderCalendar(); }, 60000);
+        }
+        function renderCalendar() {
+            const now = new Date();
+            const view = new Date(now.getFullYear(), now.getMonth() + calOffset, 1);
+            const yr = view.getFullYear(), mo = view.getMonth();
+            const monthName = new Intl.DateTimeFormat(navigator.language, { month: "long", year: "numeric" }).format(view);
+            const wkStart = weekStartDay(); // 0=Sun
+            const first = new Date(yr, mo, 1);
+            const startIdx = (first.getDay() - wkStart + 7) % 7;
+            const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+            const wkFmt = new Intl.DateTimeFormat(navigator.language, { weekday: "narrow" });
+            let html = `<div class="calendar-head">
+    <div class="month">${monthName}</div>
+    <div class="cal-nav"><button data-dir="-1" aria-label="Previous month">‹</button><button data-dir="1" aria-label="Next month">›</button></div>
+  </div>
+  <div class="cal-grid"><div class="cal-row wk">`;
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(yr, mo, 1); d.setDate(1 - startIdx + i); waitCheck(d);
+            }
+            html = html; // placeholder guard (rewritten below)
+            // build properly
+            buildCalendarHTML(html, view, wkStart, first, startIdx, daysInMonth, wkFmt);
+        }
+        function waitCheck(d) { }
+        function buildCalendarHTML(html, view, wkStart, first, startIdx, daysInMonth, wkFmt) {
+            const yr = view.getFullYear(), mo = view.getMonth();
+            let cells = "";
+            // header row
+            let hdr = "";
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(yr, mo, first.getDate() + i - startIdx);
+                hdr += `<div class="wk">${weekdayNarrow(d)}</div>`;
+            }
+            // day rows (6)
+            const now = new Date();
+            let rows = "";
+            for (let r = 0; r < 6; r++) {
+                let cells = "";
+                for (let c = 0; c < 7; c++) {
+                    const dayNum = r * 7 + c - startIdx + 1;
+                    if (dayNum < 1) cells += `<div class="cal-day dim"></div>`;
+                    else if (dayNum > daysInMonth) cells += `<div class="cal-day dim"></div>`;
+                    else {
+                        const d = new Date(yr, mo, dayNum);
+                        const isToday = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+                        cells += `<div class="cal-day${isToday ? " today" : ""}">${dayNum}</div>`;
+                    }
+                }
+                rows += `<div class="cal-row">${cells}</div>`;
+            }
+            const cont = document.getElementById("calContainer");
+            if (!cont) {
+                const widget = $("splitWidget");
+                widget.innerHTML = `<div class="weather-card" style="display:block;padding:0;height:100%;width:100%;">
+      <div class="calendar-head"><div class="month">${monthFmt().format(view)}</div>
+      <div class="cal-nav"><button data-dir="-1">‹</button><button data-dir="1">›</button></div></div>
+      <div class="cal-grid" id="calContainer"><div class="cal-row wk">${hdr}</div>${rows}</div></div>`;
+                bindCalendarNav();
+                return;
+            }
+            cont.innerHTML = `<div class="cal-row wk">${hdr}</div>${rows}`;
+        }
+        function weekdayNarrow(d) {
+            return new Intl.DateTimeFormat(navigator.language, { weekday: "narrow" }).format(d);
+        }
+        function bindCalendarNav() {
+            document.querySelectorAll("#splitWidget .cal-nav button").forEach(b => {
+                b.onclick = e => { e.stopPropagation(); shiftCalendarMonth(parseInt(b.dataset.dir, 10)); };
+            });
+        }
+
+        /* ================= Weather ================= */
+        const WMO = {
+            0: { i: "☀️", l: "Clear sky" }, 1: { i: "🌤", l: "Mainly clear" }, 2: { i: "⛅", l: "Partly cloudy" }, 3: { i: "☁️", l: "Overcast" },
+            45: { i: "🌫️", l: "Fog" }, 48: { i: "🌫️", l: "Fog" },
+            51: { i: "🌦️", l: "Drizzle" }, 53: { i: "🌦️", l: "Drizzle" }, 55: { i: "🌧️", l: "Drizzle" },
+            56: { i: "🌧️", l: "Freezing drizzle" }, 57: { i: "🌧️", l: "Freezing drizzle" },
+            61: { i: "🌧️", l: "Rain" }, 63: { i: "🌧️", l: "Rain" }, 65: { i: "🌧️", l: "Heavy rain" },
+            66: { i: "🌧️", l: "Freezing rain" }, 67: { i: "❄️", l: "Freezing rain" },
+            71: { i: "❄️", l: "Snow" }, 73: { i: "❄️", l: "Snow" }, 75: { i: "❄️", l: "Heavy snow" }, 77: { i: "❄️", l: "Snow grains" },
+            80: { i: "🌦️", l: "Rain showers" }, 81: { i: "🌧️", l: "Rain showers" }, 82: { i: "⛈️", l: "Violent showers" },
+            85: { i: "🌨️", l: "Snow showers" }, 86: { i: "🌨️", l: "Snow showers" },
+            95: { i: "⛈️", l: "Thunderstorm" }, 96: { i: "⛈️", l: "Thunderstorm" }, 99: { i: "⛈️", l: "Thunderstorm" }
+        };
+        let weatherTimer = null;
+        async function fetchWeather() {
+            if (!S.lat || !S.lon) return;
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1${S.units === "F" ? "&temperature_unit=fahrenheit" : ""}`;
+                const res = await fetch(url, { cache: "no-store" });
+                if (!res.ok) throw new Error("bad status");
+                const data = await res.json();
+                data.__t = Date.now();
+                data.__staleReason = null;
+                localStorage.setItem("ns_weather", JSON.stringify(data));
+                renderWeather(data, false);
+            } catch (err) {
+                const raw = localStorage.getItem("ns_weather");
+                if (raw) { try { const cached = JSON.parse(raw); renderWeather(cached, true); } catch (e) { renderWeatherEmpty("Connection unavailable"); } }
+                else renderWeatherEmpty("Could not load weather — check your connection and set a city");
+            }
+        }
+        function renderWeatherEmpty(msg) {
+            splitWidget.innerHTML = `<div class="weather-card"><div class="w-empty">${msg}</div></div>`;
+        }
+        function renderWeather(data, stale) {
+            const cur = data.current || {}, daily = data.daily || {};
+            const isDay = cur.is_day !== 0;
+            const wc = WMO[cur.weather_code] || { i: "🌡️", l: "Unknown" };
+            const icon = (isDay ? wc.i : (wc.i.startsWith("☀️") ? "🌙" : wc.i));
+            const unit = S.units === "F" ? "°F" : "°C";
+            const max = daily.temperature_2m_max?.[0], min = daily.temperature_2m_min?.[0];
+            const wind = cur.wind_speed_10m;
+            const label = wc.l;
+            const city = S.city || "Location";
+            splitWidget.innerHTML = `<div class="weather-card">
+    <div class="w-city">${escapeHtml(city)}</div>
+    <div class="w-temp">${Math.round(cur.temperature_2m)}${unit}</div>
+    <div class="w-sub"><span class="w-icon">${icon}</span><span class="w-cond">${label}</span></div>
+    <div class="w-meta">
+      <span>▲ ${Math.round(max)}${unit}</span>
+      <span>▼ ${Math.round(min)}${unit}</span>
+      <span>💨 ${Math.round(wind)} ${S.units === "F" ? "mph" : "km/h"}</span>
+    </div>
+    ${stale ? `<div class="stale-tag">· stale ·</div>` : ""}
+  </div>`;
+        }
+        function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+        function renderWeatherFromCache() {
+            const raw = localStorage.getItem("ns_weather");
+            if (!raw) { renderWeatherEmpty(S.city ? "Location not set" : "Set a city in settings"); return; }
+            try { renderWeather(JSON.parse(raw), true); } catch (e) { renderWeatherEmpty("Set a city in settings"); }
+        }
+        function startWeatherRefresh() {
+            fetchWeather();
+            clearInterval(weatherTimer);
+            weatherTimer = setInterval(fetchWeather, 15 * 60 * 1000);
+        }
+
+        /* ================= Widget router ================= */
+        function renderSplitWidget() {
+            if (S.widget === "weather") {
+                if (!S.lat || !S.lon) { splitWidget.innerHTML = `<div class="weather-card"><div class="w-empty">Set a city in settings</div></div>`; }
+                else renderWeatherFromCache();
+            } else {
+                renderCalendar();
+            }
+            resetCalTimeout();
+        }
+
+        /* ================= Brightness & night ================= */
+        function isNightNow() {
+            if (S.nightMode === "on") return true;
+            if (S.nightMode === "off") return false;
+            const now = new Date();
+            const [sh, sm] = S.nightStart.split(":").map(Number);
+            const [eh, em] = S.nightEnd.split(":").map(Number);
+            const cur = now.getHours() * 60 + now.getMinutes();
+            const start = sh * 60 + sm, end = eh * 60 + em;
+            if (start === end) return false;
+            if (start > end) return cur >= start || cur < end;   // wraps midnight
+            return cur >= start && cur < end;
+        }
+        function updateNightMode() {
+            const night = isNightNow();
+            document.body.classList.toggle("night", night);
+            dimOverlay.style.opacity = (night ? (100 - S.brightNight) / 100 : (100 - S.brightDay) / 100).toFixed(3);
+        }
+        /* ================= Pixel shift ================= */
+        function shiftStage() {
+            const r = S.shiftRangePx;
+            const x = (Math.random() * 2 - 1) * r;
+            const y = (Math.random() * 2 - 1) * r;
+            stage.style.setProperty("--shift-x", x.toFixed(1) + "px");
+            stage.style.setProperty("--shift-y", y.toFixed(1) + "px");
+        }
+        let shiftTimer = null;
+        function startShift() {
+            clearInterval(shiftTimer);
+            shiftTimer = setInterval(shiftStage, S.shiftEverySec * 1000);
+        }
+        /* ================= Auto rotation ================= */
+        let rotWidgetTimer = null, rotFaceTimer = null;
+        function startRotation() {
+            clearInterval(rotWidgetTimer); clearInterval(rotFaceTimer);
+            if (S.rotateWidgetsMin > 0) {
+                rotWidgetTimer = setInterval(() => { nextWidget(); }, S.rotateWidgetsMin * 60 * 1000);
+            }
+            if (S.rotateFacesMin > 0) {
+                rotFaceTimer = setInterval(() => { nextFace(); }, S.rotateFacesMin * 60 * 1000);
+            }
+        }
+
+        /* ================= Wake lock ================= */
+        let wakeLock = null, wakeFailed = false;
+        const wakeStatus = $("wakeStatus");
+        async function requestWakeLock() {
+            if (!("wakeLock" in navigator)) { wakeStatus.textContent = "Screen stay-awake: not supported in this browser."; return; }
+            try {
+                wakeLock = await navigator.wakeLock.request("screen");
+                wakeFailed = false;
+                wakeStatus.textContent = "Screen stay-awake: active.";
+                wakeLock.addEventListener("release", () => { wakeStatus.textContent = "Screen stay-awake: released. Will reacquire."; });
+            } catch (e) {
+                wakeFailed = true;
+                wakeStatus.textContent = "Screen stay-awake: denied (" + e.message + ").";
+            }
+        }
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") requestWakeLock(); });
+        setInterval(() => { if (document.visibilityState === "visible") requestWakeLock(); }, 60000);
+
+        /* ================= Orientation ================= */
+        function getEffectiveOrientation() {
+            const mq = window.matchMedia("(orientation: landscape)");
+            const actual = mq.matches ? "landscape" : "portrait";
+            if (S.orient === "follow") return actual;
+            if (S.orient === "landscape") return "landscape";
+            if (S.orient === "portrait") return "portrait";
+            return actual;
+        }
+        function applyOrientation() {
+            const actual = window.matchMedia("(orientation: landscape)").matches ? "landscape" : "portrait";
+            const forced = getEffectiveOrientation();
+            stageWrap.classList.remove("forced-landscape", "forced-portrait", "rot-neg");
+            if (forced !== actual) {
+                stageWrap.classList.add(forced === "landscape" ? "forced-landscape" : "forced-portrait");
+            }
+            renderSplitLayout();
+            fitDigital();
+        }
+
+        /* ================= Digital fit ================= */
+        function fitDigital() {
+            const w = stage.clientWidth || window.innerWidth;
+            // rough width estimate: chars
+            const h24 = S.h24;
+            const chars = 5; // "HH:MM"
+            // measure with a temporary span
+            const sp = document.createElement("span");
+            sp.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-weight:100;letter-spacing:-.02em;";
+            sp.style.fontFamily = "-apple-system,system-ui,sans-serif";
+            digitalTime.textContent; // ensure rendered
+            sp.textContent = `${digitalTime.textContent}`;
+            document.body.appendChild(sp);
+            const size = Math.min(w * 0.88 / (sp.getComputedStyle ? 1 : 1), w * 0.5); // placeholder
+            // simpler: set size, measure, adjust
+            sp.style.fontSize = "100px";
+            const w100 = sp.getBoundingClientRect().width;
+            const target = (w * 0.9) / w100;
+            sp.style.fontSize = (100 * target) + "px";
+            const final = 100 * target;
+            digitalTime.style.fontSize = (final) + "px";
+            sp.remove();
+        }
+
+        /* ================= Input: taps, swipes ================= */
+        let pointerStart = null, pointerMoved = false, swipeAxis = null;
+        let gearVisible = false, gearTimer = null;
+        function showGear() {
+            gear.classList.add("show");
+            gear.style.opacity = "1";
+            clearTimeout(gearTimer);
+            gearTimer = setTimeout(() => { gear.classList.remove("show"); }, 4000);
+        }
+        function stagePoint(x, y) {
+            // convert screen point to stage space (account rotation)
+            const forced = getEffectiveOrientation();
+            const actual = window.matchMedia("(orientation: landscape)").matches ? "landscape" : "portrait";
+            if (forced === actual) return { x, y };
+            // rotated 90° clockwise: stage +x -> screen +y; stage +y -> screen -x
+            return { x: y, y: -x };
+        }
+        function attachInput(el, opts) {
+            let start = null, moved = false, axis = null, last = null;
+            el.addEventListener("pointerdown", e => {
+                start = { x: e.clientX, y: e.clientY }; moved = false; axis = null; last = { x: e.clientX, y: e.clientY };
+                el.setPointerCapture && el.setPointerCapture(e.pointerId);
+            }, { passive: true });
+            el.addEventListener("pointermove", e => {
+                if (!start) return;
+                const dx = e.clientX - start.x, dy = e.clientY - start.y;
+                if (!moved && Math.hypot(dx, dy) > 9) { moved = true; axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; }
+                if (moved && axis) {
+                    if (axis === "x") { axis = "x"; } else axis = "y";
+                    opts.onDrag && opts.onDrag(dx, dy);
+                }
+            }, { passive: true });
+            el.addEventListener("pointerup", e => {
+                if (!start) return;
+                const dx = e.clientX - start.x, dy = e.clientY - start.y;
+                const wasTap = !moved;
+                start = null;
+                if (wasTap) { opts.onTap && opts.onTap(e); return; }
+                if (opts.onSwipe) opts.onSwipe(dx, dy);
+            }, { passive: true });
+            el.addEventListener("pointercancel", () => { start = null; }, { passive: true });
+        }
+        /* global tap -> gear */
+        stage.addEventListener("pointerdown", () => { }, { passive: true });
+        stage.addEventListener("click", e => {
+            if (settings.classList.contains("open")) return;
+            if (e.target.closest(".half") || e.target.closest("#splitWrap")) return;
+            showGear();
+        });
+        /* gear */
+        gear.addEventListener("click", e => {
+            e.stopPropagation();
+            openSettings();
+        });
+        /* faces */
+        attachInput(facesEl, {
+            onTap: () => { showGear(); },
+            onSwipe: (dx, dy) => {
+                // only allow horizontal face swipes (in screen space)
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    if (dx < 0) nextFace(); else prevFace();
+                }
+            }
+        });
+        /* split halves */
+        attachInput(clockHalf, {
+            onTap: () => showGear(),
+            onSwipe: (dx, dy) => {
+                if (Math.abs(dy) > Math.abs(dx)) {
+                    if (dy < 0) nextClockView(); else prevClockView(); // up = next
+                }
+            }
+        });
+        attachInput(widgetHalf, {
+            onTap: () => showGear(),
+            onSwipe: (dx, dy) => {
+                if (Math.abs(dy) > Math.abs(dx)) {
+                    if (dy < 0) nextWidget(); else prevWidget();
+                }
+            }
+        });
+        /* double tap on either half -> swap sides */
+        let dblTimer = null;
+        function setupDbl(el, cb) {
+            el.addEventListener("dblclick", e => { e.stopPropagation(); cb(); });
+            let last = 0;
+            el.addEventListener("pointerup", e => {
+                const now = Date.now();
+                if (now - last < 350) cb();
+                last = now;
+            });
+        }
+        setupDbl(clockHalf, () => { cycleSide(); });
+        setupDbl(widgetHalf, () => { cycleSide(); });
+
+        /* ================= Settings panel ================= */
+        function openSettings() { settings.classList.add("open"); flashDots(); }
+        function closeSettings() { settings.classList.remove("open"); save(); }
+        document.getElementById("settingsClose").addEventListener("click", closeSettings);
+        settings.addEventListener("click", e => { if (e.target === settings) closeSettings(); });
+        $("gear").addEventListener("pointerdown", e => e.stopPropagation());
+
+        /* settings bindings */
+        const sOrient = $("sOrient"), s24 = $("s24"), sSec = $("sSec"), sSmooth = $("sSmooth"),
+            sBrightDay = $("sBrightDay"), sBrightNight = $("sBrightNight"),
+            sNight = $("sNight"), sNightStart = $("sNightStart"), sNightEnd = $("sNightEnd"),
+            citySearch = $("citySearch"), citySugg = $("citySugg"),
+            unitC = $("unitC"), unitF = $("unitF"), sWeek = $("sWeek"),
+            sRotWidget = $("sRotWidget"), sRotFace = $("sRotFace"),
+            sShiftEvery = $("sShiftEvery"), sShiftRange = $("sShiftRange");
+        function loadSettingsIntoUI() {
+            sOrient.value = S.orient; s24.checked = S.h24; sSec.checked = S.showSecond; sSmooth.checked = S.smooth;
+            sBrightDay.value = S.brightDay; sBrightNight.value = S.brightNight;
+            sNight.value = S.nightMode; sNightStart.value = S.nightStart; sNightEnd.value = S.nightEnd;
+            citySearch.value = S.city || "";
+            unitC.classList.toggle("on", S.units === "C"); unitF.classList.toggle("on", S.units === "F");
+            sWeek.value = S.weekStart;
+            sRotWidget.value = S.rotateWidgetsMin; sRotFace.value = S.rotateFacesMin;
+            sShiftEvery.value = S.shiftEverySec; sShiftRange.value = S.shiftRangePx;
+        }
+        function saveFromUI() {
+            S.orient = sOrient.value; S.h24 = s24.checked; S.showSecond = sSec.checked; S.smooth = sSmooth.checked;
+            S.brightDay = parseInt(sBrightDay.value, 10); S.brightNight = parseInt(sBrightNight.value, 10);
+            S.nightMode = sNight.value; S.nightStart = sNightStart.value || "22:30"; S.nightEnd = sNightEnd.value || "07:00";
+            S.weekStart = sWeek.value;
+            S.rotateWidgetsMin = Math.max(0, parseInt(sRotWidget.value || "0", 10));
+            S.rotateFacesMin = Math.max(0, parseInt(sRotFace.value || "0", 10));
+            S.shiftEverySec = Math.max(10, parseInt(sShiftEvery.value || "60", 10));
+            S.shiftRangePx = Math.max(1, parseInt(sShiftRange.value || "8", 10));
+            save(); applyAll();
+        }
+        sOrient.addEventListener("change", () => { S.orient = sOrient.value; save(); applyOrientation(); });
+        s24.addEventListener("change", () => { S.h24 = s24.checked; save(); updateDigital(); renderSplitClock(); fitDigital(); });
+        sSec.addEventListener("change", () => { S.showSecond = sSec.checked; save(); setAnalogAngles(); renderSplitClock(); });
+        sSmooth.addEventListener("change", () => { S.smooth = sSmooth.checked; save(); });
+        sBrightDay.addEventListener("input", () => { S.brightDay = parseInt(sBrightDay.value, 10); save(); updateNightMode(); });
+        sBrightNight.addEventListener("input", () => { S.brightNight = parseInt(sBrightNight.value, 10); save(); updateNightMode(); });
+        sNight.addEventListener("change", () => { S.nightMode = sNight.value; save(); updateNightMode(); });
+        sNightStart.addEventListener("change", () => { S.nightStart = sNightStart.value; save(); updateNightMode(); });
+        sNightEnd.addEventListener("change", () => { S.nightEnd = sNightEnd.value; save(); updateNightMode(); });
+        unitC.addEventListener("click", () => { setUnits("C"); });
+        unitF.addEventListener("click", () => { setUnits("F"); });
+        function setUnits(u) {
+            S.units = u; save();
+            unitC.classList.toggle("on", u === "C"); unitF.classList.toggle("on", u === "F");
+            fetchWeather();
+            renderSplitWidget();
+        }
+        sWeek.addEventListener("change", () => { S.weekStart = sWeek.value; save(); renderSplitWidget(); resetCalTimeout(); });
+        sRotWidget.addEventListener("change", () => { S.rotateWidgetsMin = parseInt(sRotWidget.value || "0", 10) || 0; save(); startRotation(); });
+        sRotFace.addEventListener("change", () => { S.rotateFacesMin = parseInt(sRotFace.value || "0", 10) || 0; save(); startRotation(); });
+        sShiftEvery.addEventListener("change", () => { S.shiftEverySec = parseInt(sShiftEvery.value || "60", 10) || 60; save(); startShift(); });
+        sShiftRange.addEventListener("change", () => { S.shiftRangePx = parseInt(sShiftRange.value || "8", 10) || 8; save(); });
+
+        function applyAll() {
+            updateNightMode();
+            startShift(); startRotation();
+            fitDigital(); renderSplitClock(); renderSplitWidget(); setAnalogAngles();
+        }
+
+        /* ================= City search ================= */
+        let suggTimer = null;
+        citySearch.addEventListener("input", () => {
+            clearTimeout(suggTimer);
+            const q = citySearch.value.trim();
+            if (q.length < 2) { citySugg.classList.remove("show"); citySugg.innerHTML = ""; return; }
+            suggTimer = setTimeout(() => searchCity(q), 300);
+        });
+        async function searchCity(q) {
+            try {
+                const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=${encodeURIComponent(navigator.language || "en")}&format=json`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (!data.results || !data.results.length) { citySugg.classList.remove("show"); return; }
+                citySugg.innerHTML = "";
+                data.results.forEach(r => {
+                    const item = document.createElement("div");
+                    item.className = "sugg-item";
+                    item.textContent = `${r.name}${r.admin1 ? ", " + r.admin1 : ""}${r.country ? " · " + r.country : ""}`;
+                    item.addEventListener("click", () => {
+                        chooseLocation(r.name, r.latitude, r.longitude);
+                        citySugg.classList.remove("show");
+                        citySearch.value = r.name;
+                    });
+                    citySugg.appendChild(item);
+                });
+                citySugg.classList.add("show");
+            } catch (e) { citySugg.classList.remove("show"); }
+        }
+        function chooseLocation(name, lat, lon) {
+            S.city = name; S.lat = lat; S.lon = lon; save();
+            citySearch.value = name;
+            fetchWeather();
+            renderSplitWidget();
+        }
+        document.getElementById("myLocation").addEventListener("click", () => {
+            if (!navigator.geolocation) { alert("Geolocation not available"); return; }
+            navigator.geolocation.getCurrentPosition(pos => {
+                chooseLocation("My location", pos.coords.latitude, pos.coords.longitude);
+            }, err => {
+                alert("Location unavailable: " + err.message);
+            });
+        });
+
+        /* ================= Keyboard ================= */
+        document.addEventListener("keydown", e => {
+            if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
+            const k = e.key;
+            if (k === "ArrowLeft") { if (e.shiftKey) setClockSide("left"); else prevFace(); }
+            else if (k === "ArrowRight") { if (e.shiftKey) setClockSide("right"); else nextFace(); }
+            else if (k === "ArrowUp") { if (e.shiftKey) prevClockView(); else prevWidget(); }
+            else if (k === "ArrowDown") { if (e.shiftKey) nextClockView(); else nextWidget(); }
+            else if (k === "1") goFace(0);
+            else if (k === "2") goFace(1);
+            else if (k === "3") goFace(2);
+            else if (k === "[") shiftCalendarMonth(-1);
+            else if (k === "]") shiftCalendarMonth(1);
+            else if (k === "s" || k === "S") { settings.classList.contains("open") ? closeSettings() : openSettings(); }
+            else if (k === "F" || k === "f") { toggleFullscreen(); }
+            else if (k === "Escape") { if (settings.classList.contains("open")) closeSettings(); }
+        });
+        function setClockSide(side) { S.clockSide = side; save(); renderSplitLayout(); }
+        function toggleFullscreen() {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { });
+        }
+
+        /* ================= Init & resize ================= */
+        function relayout() {
+            applyOrientation();
+            fitDigital();
+            renderSplitLayout();
+        }
+        window.addEventListener("resize", relayout);
+        window.addEventListener("orientationchange", () => { setTimeout(relayout, 120); });
+        window.matchMedia("(orientation: landscape)").addEventListener("change", relayout);
+
+        /* init */
+        loadSettingsIntoUI();
+        buildDial();
+        document.body.classList.toggle("night", isNightNow());
+        goFace(S.face);
+        updateNightMode();
+        renderSplitLayout();
+        startClock();
+        startShift();
+        startRotation();
+        requestWakeLock();
+        startWeatherRefresh();
+        /* initial brightness */
+        dimOverlay.style.opacity = (100 - (isNightNow() ? S.brightNight : S.brightDay)) / 100;
+    </script>
+</body>
+
+</html>
