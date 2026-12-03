@@ -84,6 +84,43 @@ If the low-bit quant rambles or produces broken code at temperature 1.0, run it 
 3. If the reply stops mid-file because it hit the limit, press **Continue** once. Write down that you had to.
 4. Save the three files into `candidate/`, exactly as the model wrote them. Don't fix anything by hand, so the comparison stays fair.
 
+### Optional: run it as an agent in opencode
+
+opencode adds its own system prompt and tool definitions to every request. That uses several thousand tokens of the context, and a 2-bit model is weaker at tool calls than at plain chat. So do the chat run above first, and treat this as a second experiment.
+
+1. In LM Studio, put the load and sampling settings from step 4 under **My Models → Inkling 2 Mini → ⚙︎**, so they also apply to requests through the API. If the model still loads, raise the context to **49152**.
+2. Load the model, then start the API server: **Developer** tab → **Start Server** (port 1234). Find the model's id:
+
+   ```bash
+   curl -s http://localhost:1234/v1/models
+   ```
+
+3. Add LM Studio as a provider in `~/.config/opencode/opencode.json`. Replace `MODEL_ID` with the id from the previous step:
+
+   ```json
+   {
+     "$schema": "https://opencode.ai/config.json",
+     "provider": {
+       "lmstudio": {
+         "npm": "@ai-sdk/openai-compatible",
+         "name": "LM Studio (local)",
+         "options": { "baseURL": "http://127.0.0.1:1234/v1" },
+         "models": { "MODEL_ID": { "name": "Inkling 2 Mini Q2_K_XL" } }
+       }
+     }
+   }
+   ```
+
+4. Run it in the `candidate/` folder, so the files land there. The extra last paragraph tells the agent to write files instead of printing them:
+
+   ```bash
+   cd local-model-test/candidate && opencode run -m lmstudio/MODEL_ID "$(tail -n +4 ../PROMPT.md)
+
+   You are running as a coding agent in the target folder. Create the three files in the current directory with your file-writing tool instead of printing them, then stop. Do not run docker."
+   ```
+
+   Or start `opencode` in that folder, pick the model with `/models`, and paste the prompt plus that last paragraph.
+
 ## 6. Run both apps
 
 Quit LM Studio, or eject the model, first so Docker has memory.
