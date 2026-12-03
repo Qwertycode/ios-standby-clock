@@ -76,10 +76,13 @@ If the low-bit quant rambles or produces broken code at temperature 1.0, run it 
 **Reasoning effort: lower it to low.** At the default (high, 0.9) the model can spend most of the context thinking. If LM Studio shows a **Reasoning Effort** control for this model, set it to **Low**. If not, edit the chat template:
 
 1. Open **My Models → Inkling 2 Mini → ⚙︎ → Prompt Template**.
-2. Search for `reasoning_effort`. Find where the template falls back to its default when no value is passed (high / `0.9`).
-3. Change that default to low (`0.2`). Leave the rest of the template as it is.
+2. In the `emit_thinking_effort` macro, change the fallback `else 0.9` to `else 0.2`:
 
-If the reply still opens with a very long thinking block, the edit didn't take. Paste the template into the Claude chat and I'll give you the exact edit.
+   ```jinja
+   {%- set eff = reasoning_effort if reasoning_effort is defined and reasoning_effort is not none else 0.2 -%}
+   ```
+
+   The template then tells the model `Thinking effort level: 0.2` ("low") instead of `0.9` ("high"). `0.0` ("none") cuts thinking further, but even then the model still thinks a little.
 
 **Context Overflow** (in the same settings): **Stop at Limit**. The other policies drop the start of the conversation, which is the spec itself.
 
